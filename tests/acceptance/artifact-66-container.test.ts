@@ -54,7 +54,7 @@ const container = process.env.VLINT_ARTIFACT_CONTAINER;
       expect(item.rules.every((rule: any) => rule.status === "clean")).toBe(true);
       expect(item.rules.map((rule: any) => rule.elementsInspected)).toEqual([1, 0, 1, 2, 1, 1]);
     }
-    expect(report.execution.engines.map((item: any) => [item.engine, item.obtainedVersion])).toEqual([["chromium", "149.0.7827.55"], ["firefox", "151.0"], ["webkit", "26.5"]]);
+    expect(report.execution.engines.map((item: any) => [item.engine, item.obtainedVersion])).toEqual([["chromium", "159.0.8154.6"], ["firefox", "159.0"], ["webkit", "27.2"]]);
     expect((await exec(["stat", "-c", "%a", summary.reportPath])).stdout.trim()).toBe("600");
     expect((await exec(["cp", summary.reportPath, `${cwd}/ci-report.json`])).code).toBe(0);
     expect(await readFile(join(directory, "ci-report.json"), "utf8")).toBe(stored.stdout);
