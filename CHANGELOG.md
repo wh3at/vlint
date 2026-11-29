@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.0](https://github.com/wh3at/vlint/compare/v1.0.3...v1.1.0) (2026-11-29)
+
+
+### Features
+
+* expose custom rule schema in CLI help ([#85](https://github.com/wh3at/vlint/issues/85)) ([0cfdae2](https://github.com/wh3at/vlint/commit/0cfdae2459af36d7ad8d84521dfbed1bf38874d7)), closes [#82](https://github.com/wh3at/vlint/issues/82)
+
 ## [1.0.3](https://github.com/wh3at/vlint/compare/v1.0.2...v1.0.3) (2026-11-29)
 
 
