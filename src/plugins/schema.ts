@@ -11,7 +11,7 @@ import { MAX_CALLBACK_SOURCE_BYTES } from "./types";
 const DANGEROUS_JSON_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 const MAX_SCHEMA_DEPTH = 16;
 const MAX_SCHEMA_PROPERTIES = 64;
-const SCHEMA_KEYWORDS: Record<PluginSchemaDescriptor["type"], readonly string[]> = {
+export const SCHEMA_KEYWORDS: Record<PluginSchemaDescriptor["type"], readonly string[]> = {
   object: ["properties", "required", "exactKeys"],
   array: ["items", "minLength", "maxLength"],
   string: ["minLength", "maxLength"],

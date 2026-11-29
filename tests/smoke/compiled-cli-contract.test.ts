@@ -89,6 +89,37 @@ describe.skipIf(!binaryPresent)(
     });
 
     test.each([
+      [["help", "custom-rule-schema"]],
+      [["help", "custom-rule-schema", "--help"]],
+    ] as const)("prints the custom rule schema without reading the project config %#", async (args) => {
+      const cwd = await temporaryDirectory();
+      await writeFile(join(cwd, "vlint.config.json"), "{ invalid JSON");
+      const result = await execBinary(args, cwd);
+      expect(result.exitCode, result.stderr).toBe(0);
+      expect(result.stderr).toBe("");
+      for (const line of [
+        "Custom rule schema",
+        "contractVersion",
+        "metadata.name",
+        "metadata.description",
+        "settingsSchema",
+        "evaluate(context)",
+        "finalize(observations)",
+        "object: properties, required, exactKeys",
+        "array: items, minLength, maxLength",
+        "string: minLength, maxLength",
+        "number: minimum, maximum",
+        "integer: minimum, maximum",
+        "boolean: none",
+        "null: none",
+        "export default {",
+      ]) {
+        expect(result.stdout).toContain(line);
+      }
+      expect(await readdir(cwd)).toEqual(["vlint.config.json"]);
+    });
+
+    test.each([
       { args: ["setup"] },
       { args: ["browser", "install", "--with-deps"] },
     ])("rejects retired interface %j", async ({ args }) => {
