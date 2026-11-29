@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.0.2](https://github.com/wh3at/vlint/compare/v1.0.1...v1.0.2) (2026-11-29)
+
+
+### Bug Fixes
+
+* clear subprocess deadlines after checks ([#79](https://github.com/wh3at/vlint/issues/79)) ([c010954](https://github.com/wh3at/vlint/commit/c0109542d17659678ed0fe685e5958cdd012cd2f))
+* update managed browsers with Playwright 1.65.1 ([#80](https://github.com/wh3at/vlint/issues/80)) ([7e63d40](https://github.com/wh3at/vlint/commit/7e63d40671e482f0bc70494a665292de70dd3978))
+
 ## [1.0.1](https://github.com/wh3at/vlint/compare/v1.0.0...v1.0.1) (2026-11-06)
 
 
