@@ -6,6 +6,7 @@ import {
   type Failure,
 } from "../contracts/failure";
 import { parseCommandProviderOutput } from "../config/schema";
+import { raceWithTimeout } from "../subprocess/timeout";
 import type { ProviderContext } from "./types";
 
 const STDOUT_LIMIT = 8 * 1024 * 1024;
@@ -78,18 +79,15 @@ async function terminateProcessGroup(child: Bun.Subprocess): Promise<boolean> {
   } catch {
     if (child.exitCode === null) ok = false;
   }
-  await Promise.race([child.exited, Bun.sleep(CLEANUP_GRACE_MS)]);
+  await raceWithTimeout([child.exited], CLEANUP_GRACE_MS, undefined);
   ok = signalProcessGroup(child.pid, 9) && ok;
   try {
     child.kill(9);
   } catch {
     if (child.exitCode === null) ok = false;
   }
-  const reaped = await Promise.race([
-    child.exited.then(() => true),
-    Bun.sleep(CLEANUP_GRACE_MS).then(() => false),
-  ]);
-  return ok && reaped;
+  const exitCode = await raceWithTimeout([child.exited], CLEANUP_GRACE_MS, null);
+  return ok && exitCode !== null;
 }
 
 
@@ -130,14 +128,13 @@ export async function resolveCommandProvider(
     stderrPromise,
   ]).then(([exitCode, stdout, stderr]) => ({ type: "normal", value: { exitCode, stdout, stderr } }));
   const timeoutMs = config.timeoutMs ?? 30_000;
-  const timeoutPromise = Bun.sleep(timeoutMs).then(() => ({ type: "timeout" as const }));
   const capRace = capPromise.then((stream) => ({ type: "cap" as const, stream }));
   const abortPromise = new Promise<{ type: "abort" }>((resolve) => {
     if (context.signal?.aborted === true) resolve({ type: "abort" });
     else context.signal?.addEventListener("abort", () => resolve({ type: "abort" }), { once: true });
   });
 
-  const outcome = await Promise.race([normalPromise, timeoutPromise, capRace, abortPromise]);
+  const outcome = await raceWithTimeout([normalPromise, capRace, abortPromise], timeoutMs, { type: "timeout" } as const);
   if (outcome.type !== "normal") {
     const cleaned = await terminateProcessGroup(child);
     await Promise.allSettled([stdoutPromise, stderrPromise]);
