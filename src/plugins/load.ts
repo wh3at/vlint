@@ -13,6 +13,7 @@ import {
   type BoundaryResult,
   type Failure,
 } from "../contracts/failure";
+import { raceWithTimeout } from "../subprocess/timeout";
 import { parsePluginWorkerResponse } from "./worker";
 import { validatePluginSettings } from "./schema";
 import {
@@ -97,18 +98,15 @@ async function terminateProcessGroup(child: Bun.Subprocess): Promise<boolean> {
   } catch {
     if (child.exitCode === null) ok = false;
   }
-  await Promise.race([child.exited, Bun.sleep(PLUGIN_LOADER_CLEANUP_GRACE_MS)]);
+  await raceWithTimeout([child.exited], PLUGIN_LOADER_CLEANUP_GRACE_MS, undefined);
   ok = signalGroup(9) && ok;
   try {
     child.kill(9);
   } catch {
     if (child.exitCode === null) ok = false;
   }
-  const reaped = await Promise.race([
-    child.exited.then(() => true),
-    Bun.sleep(PLUGIN_LOADER_CLEANUP_GRACE_MS).then(() => false),
-  ]);
-  return ok && reaped;
+  const exitCode = await raceWithTimeout([child.exited], PLUGIN_LOADER_CLEANUP_GRACE_MS, null);
+  return ok && exitCode !== null;
 }
 
 function collectRuntimeDependencies(source: string, file: ts.SourceFile): readonly string[] {
@@ -415,12 +413,11 @@ async function invokePluginWorker(
   const normalPromise = Promise.all([child.exited, stdoutPromise, stderrPromise]).then(
     ([exitCode, stdout, stderr]) => ({ type: "normal" as const, exitCode, stdout, stderr }),
   );
-  const timeoutPromise = Bun.sleep(timeoutMs).then(() => ({ type: "timeout" as const }));
   const abortPromise = new Promise<{ type: "abort" }>((resolveAbort) => {
     if (signal?.aborted === true) resolveAbort({ type: "abort" });
     else signal?.addEventListener("abort", () => resolveAbort({ type: "abort" }), { once: true });
   });
-  const outcome = await Promise.race([normalPromise, timeoutPromise, abortPromise]);
+  const outcome = await raceWithTimeout([normalPromise, abortPromise], timeoutMs, { type: "timeout" } as const);
   if (outcome.type !== "normal") {
     const cleaned = await terminateProcessGroup(child);
     await Promise.allSettled([stdoutPromise, stderrPromise]);

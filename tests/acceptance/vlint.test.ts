@@ -68,8 +68,8 @@ interface ProcessResult {
   readonly stderr: string;
 }
 
-async function execBinary(args: readonly string[], cwd: string): Promise<ProcessResult> {
-  const proc = Bun.spawn([binary, ...args], { cwd, stdout: "pipe", stderr: "pipe" });
+async function execBinary(args: readonly string[], cwd: string, timeout = 0): Promise<ProcessResult> {
+  const proc = Bun.spawn([binary, ...args], { cwd, stdout: "pipe", stderr: "pipe", timeout });
   const [exitCode, stdout, stderr] = await Promise.all([
     proc.exited,
     new Response(proc.stdout).text(),
@@ -418,6 +418,20 @@ describe("compiled vlint binary acceptance", () => {
       expect(cmdParsed.summary.elementsInspected).toBe(staticParsed.summary.elementsInspected);
       expect(cmdParsed.cases[0]!.target.name).toBe("cmd-parity");
       expect(cmdParsed.cases[0]!.rules[0]!.status).toBe("clean");
+    }, CHECK_TIMEOUT);
+
+    test("a clean check exits before the command provider deadline", async () => {
+      const cwd = await tempDir();
+      const targetsFile = join(cwd, "targets.json");
+      await writeFile(targetsFile, JSON.stringify({ targets: [{ name: "page", url: `${acceptance.url}/clean` }] }));
+      await writeConfig(cwd, {
+        rules: [{ name: "page-horizontal-overflow", type: "page-horizontal-overflow" }],
+        provider: { type: "command", executable: CAT, args: [targetsFile], timeoutMs: 10_000 },
+      });
+
+      const result = await execBinary(["check", "--format", "json"], cwd, 8_000);
+      expect(JSON.parse(result.stdout).status).toBe("clean");
+      expect(result.exitCode).toBe(0);
     }, CHECK_TIMEOUT);
 
     test("Command Provider accepts same-URL history replacement during readiness", async () => {
@@ -965,6 +979,19 @@ describe("compiled vlint binary acceptance", () => {
         },
       });
     }
+
+    test("a clean check exits before the local rule loader deadline", async () => {
+      const cwd = await tempDir();
+      const ruleFile = "finalize-noop-rule.ts";
+      await copyFile(join(pluginFixtureRoot, ruleFile), join(cwd, ruleFile));
+      await writeConfig(cwd, {
+        rules: [{ name: "finalize-noop", type: "local", path: ruleFile }],
+      });
+
+      const result = await execBinary(["check", "--format", "json", "--url", `${acceptance.url}/clean`], cwd, 8_000);
+      expect(JSON.parse(result.stdout).status).toBe("clean");
+      expect(result.exitCode).toBe(0);
+    }, CHECK_TIMEOUT);
 
     test("local rule violation exposes actionable terminal and JSON diagnostics (AE1/AE9)", async () => {
       const cwd = await tempDir();
