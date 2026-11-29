@@ -85,15 +85,19 @@ function helpFlagIndex(args: readonly string[]): number {
   return -1;
 }
 
+function findSubcommand(command: Command, name: string): Command | undefined {
+  return command.commands.find(
+    (candidate) => candidate.name() === name || candidate.aliases().includes(name),
+  );
+}
+
 function resolveHelpScope(root: Command, args: readonly string[], helpIndex: number): Command {
   let command = root;
   let commandPathBlocked = false;
   for (let index = 0; index < helpIndex; index += 1) {
     const argument = args[index];
     if (argument === undefined || argument.startsWith("-") || commandPathBlocked) continue;
-    const child = command.commands.find(
-      (candidate) => candidate.name() === argument || candidate.aliases().includes(argument),
-    );
+    const child = findSubcommand(command, argument);
     if (child !== undefined) command = child;
     else if (command.commands.length > 0) commandPathBlocked = true;
   }
@@ -179,6 +183,20 @@ function buildCliProgram(version: string, rawArgs: readonly string[]): {
       selected = { kind: "init", environments: options.environment };
     });
 
+  const help = program
+    .command("help [command]")
+    .usage("[options] [command]")
+    .description("display help for command")
+    .action((name: string | undefined) => {
+      const scope = name === undefined ? program : findSubcommand(program, name);
+      (scope ?? program).help({ error: scope === undefined });
+    });
+  help
+    .command(CUSTOM_RULE_SCHEMA_TOPIC)
+    .description("Show the custom rule authoring contract.")
+    .configureHelp({ formatHelp: renderCustomRuleSchemaHelp })
+    .action((_options, command: Command) => command.help());
+
   return { program, stdout, stderr, invocation: () => selected };
 }
 
@@ -191,10 +209,6 @@ function terminalResult(
 }
 
 export function parseCli(args: readonly string[], version = "0.0.0"): CliParseResult {
-  if (args.length === 2 && args[0] === "help" && args[1] === CUSTOM_RULE_SCHEMA_TOPIC) {
-    return terminalResult(0, [renderCustomRuleSchemaHelp()], []);
-  }
-
   const built = buildCliProgram(version, args);
   const helpIndex = helpFlagIndex(args);
   if (args.length === 0 || helpIndex >= 0) {
@@ -232,10 +246,11 @@ export function parseCli(args: readonly string[], version = "0.0.0"): CliParseRe
 }
 
 export function renderCliHelpContract(version: string): string {
-  const { program } = buildCliProgram(version, []);
+  const { program, stdout } = buildCliProgram(version, []);
   const sections: string[] = [];
   const visit = (command: Command, path: string): void => {
-    sections.push(`$ ${path} --help\n${command.helpInformation()}`);
+    command.outputHelp();
+    sections.push(`$ ${path} --help\n${stdout.splice(0).join("")}`);
     for (const child of command.commands) visit(child, `${path} ${child.name()}`);
   };
   visit(program, program.name());

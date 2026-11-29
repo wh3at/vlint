@@ -49,6 +49,15 @@ describe("Commander CLI grammar", () => {
     expect(terminal(["check", "--help"]).stdout).not.toContain("custom-rule-schema");
   });
 
+  test("renders the same schema with and without the help flag", () => {
+    const topic = ["help", "custom-rule-schema"];
+    const schema = terminal(topic);
+    expect(schema.exitCode).toBe(0);
+    expect(schema.stderr).toBe("");
+    expect(schema.stdout).toContain("settingsSchema:");
+    expect(terminal([...topic, "--help"])).toEqual(schema);
+  });
+
   test.each([
     [["check", "--help"], "Usage: vlint check", "--format"],
     [["browser", "--help"], "Usage: vlint browser", "install"],

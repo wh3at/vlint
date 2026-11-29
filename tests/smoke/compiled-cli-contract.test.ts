@@ -88,10 +88,13 @@ describe.skipIf(!binaryPresent)(
       expect(await readdir(cwd)).toEqual([]);
     });
 
-    test("prints the custom rule schema without reading the project config", async () => {
+    test.each([
+      [["help", "custom-rule-schema"]],
+      [["help", "custom-rule-schema", "--help"]],
+    ] as const)("prints the custom rule schema without reading the project config %#", async (args) => {
       const cwd = await temporaryDirectory();
       await writeFile(join(cwd, "vlint.config.json"), "{ invalid JSON");
-      const result = await execBinary(["help", "custom-rule-schema"], cwd);
+      const result = await execBinary(args, cwd);
       expect(result.exitCode, result.stderr).toBe(0);
       expect(result.stderr).toBe("");
       for (const line of [

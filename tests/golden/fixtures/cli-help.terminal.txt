@@ -14,6 +14,8 @@ Commands:
                    selections.
   help [command]   display help for command
 
+Custom rule schema: vlint help custom-rule-schema
+
 $ vlint check --help
 Usage: vlint check [options]
 
@@ -67,3 +69,70 @@ Options:
   --environment <platform:browser>  Select an environment (repeatable).
                                     (default: [])
   -h, --help                        display help for command
+
+Choices:
+  windows:chromium
+  windows:firefox
+  macos:chromium
+  macos:webkit
+  iphone:webkit
+  android:chromium
+
+Examples:
+  vlint init --environment windows:chromium
+  vlint init --environment macos:webkit --environment iphone:webkit
+
+Without flags, a terminal prompts for platform then browser.
+
+
+$ vlint help --help
+Usage: vlint help [options] [command]
+
+display help for command
+
+Options:
+  -h, --help          display help for command
+
+Commands:
+  custom-rule-schema  Show the custom rule authoring contract.
+
+$ vlint help custom-rule-schema --help
+Custom rule schema
+
+Default-export an object from a self-contained TypeScript file.
+
+Required:
+  contractVersion: 1
+  metadata.name: a non-empty string
+  settingsSchema: a descriptor for the rule's settings object
+  evaluate(context): runs in the browser and returns
+    { elementsInspected, violations } for one check case
+
+Optional:
+  metadata.description: a string
+  finalize(observations): returns the outcome for the rule across check cases
+
+settingsSchema:
+  Every descriptor needs a type. Additional keywords by type:
+  object: properties, required, exactKeys
+  array: items, minLength, maxLength
+  string: minLength, maxLength
+  number: minimum, maximum
+  integer: minimum, maximum
+  boolean: none
+  null: none
+
+  exactKeys requires every listed field and rejects unlisted fields.
+  Define a schema in properties for each listed field.
+  Use exactKeys: [] to require an empty settings object.
+
+Example:
+  export default {
+    contractVersion: 1,
+    metadata: { name: "count-landmarks" },
+    settingsSchema: { type: "object", exactKeys: [] },
+    evaluate: async () => ({
+      elementsInspected: document.querySelectorAll("main").length,
+      violations: [],
+    }),
+  };
