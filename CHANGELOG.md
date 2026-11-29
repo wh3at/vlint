@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.3](https://github.com/wh3at/vlint/compare/v1.0.2...v1.0.3) (2026-11-29)
+
+
+### Bug Fixes
+
+* reject unsupported custom rule schema keywords ([#83](https://github.com/wh3at/vlint/issues/83)) ([9c0f2ca](https://github.com/wh3at/vlint/commit/9c0f2ca75840e5ce6addd403c39bc0d1d7a14453))
+
 ## [1.0.2](https://github.com/wh3at/vlint/compare/v1.0.1...v1.0.2) (2026-11-29)
 
 
