@@ -463,10 +463,9 @@ with the same scheduling and output surfaces as built-in rules.
 }
 ```
 
-The authoring contract is not exposed by the CLI, so it is documented here. One
-self-contained TypeScript file per rule — no relative-module or package imports
-(vlint loads it through its embedded Bun runtime). Each file default-exports
-`contractVersion`, `metadata`, `settingsSchema`, `evaluate`, and optional `finalize`.
+Run `vlint help custom-rule-schema` for the authoring contract supported by your
+installed version. Write one self-contained TypeScript file per rule, without
+relative-module or package imports.
 The smallest useful rule inspects one known element and reports a violation — save it
 as `.vlint/rules/minimum-size.ts`:
 

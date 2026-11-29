@@ -16,6 +16,7 @@ import { isPluginLoaderWorkerInvocation, runPluginLoaderWorkerMain } from "./plu
 import type { BoundaryResult } from "./contracts/failure";
 import type { RunResult } from "./contracts/result";
 import { parseAdHocUrl } from "./config/schema";
+import { renderCustomRuleSchemaHelp } from "./output/custom-rule-schema";
 import { renderJson } from "./output/json";
 import { escapeTerminal, renderTerminal } from "./output/terminal";
 
@@ -55,6 +56,7 @@ export interface CliIo {
 
 const HELP_FLAGS = new Set(["-h", "--help"]);
 const HELP_WIDTH = 80;
+const CUSTOM_RULE_SCHEMA_TOPIC = "custom-rule-schema";
 
 function unsafeArgument(argument: string): boolean {
   return escapeTerminal(argument) !== argument;
@@ -112,6 +114,7 @@ function buildCliProgram(version: string, rawArgs: readonly string[]): {
     .name("vlint")
     .description("Detect UI layout violations in declared targets.")
     .version(`vlint ${version}`)
+    .addHelpText("after", `\nCustom rule schema: vlint help ${CUSTOM_RULE_SCHEMA_TOPIC}`)
     .showSuggestionAfterError();
 
   program.configureHelp({ helpWidth: HELP_WIDTH });
@@ -188,6 +191,10 @@ function terminalResult(
 }
 
 export function parseCli(args: readonly string[], version = "0.0.0"): CliParseResult {
+  if (args.length === 2 && args[0] === "help" && args[1] === CUSTOM_RULE_SCHEMA_TOPIC) {
+    return terminalResult(0, [renderCustomRuleSchemaHelp()], []);
+  }
+
   const built = buildCliProgram(version, args);
   const helpIndex = helpFlagIndex(args);
   if (args.length === 0 || helpIndex >= 0) {
