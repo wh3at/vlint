@@ -38,6 +38,5 @@ Example:
       elementsInspected: document.querySelectorAll("main").length,
       violations: [],
     }),
-  };
-`;
+  };`;
 }

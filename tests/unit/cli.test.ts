@@ -54,6 +54,8 @@ describe("Commander CLI grammar", () => {
     const schema = terminal(topic);
     expect(schema.exitCode).toBe(0);
     expect(schema.stderr).toBe("");
+    expect(schema.stdout).toContain("Usage: vlint help custom-rule-schema [options]");
+    expect(schema.stdout).toContain("-h, --help");
     expect(schema.stdout).toContain("settingsSchema:");
     expect(terminal([...topic, "--help"])).toEqual(schema);
   });

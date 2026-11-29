@@ -194,7 +194,7 @@ function buildCliProgram(version: string, rawArgs: readonly string[]): {
   help
     .command(CUSTOM_RULE_SCHEMA_TOPIC)
     .description("Show the custom rule authoring contract.")
-    .configureHelp({ formatHelp: renderCustomRuleSchemaHelp })
+    .addHelpText("after", () => `\n${renderCustomRuleSchemaHelp()}`)
     .action((_options, command: Command) => command.help());
 
   return { program, stdout, stderr, invocation: () => selected };

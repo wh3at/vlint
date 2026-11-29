@@ -97,6 +97,13 @@ Commands:
   custom-rule-schema  Show the custom rule authoring contract.
 
 $ vlint help custom-rule-schema --help
+Usage: vlint help custom-rule-schema [options]
+
+Show the custom rule authoring contract.
+
+Options:
+  -h, --help  display help for command
+
 Custom rule schema
 
 Default-export an object from a self-contained TypeScript file.
