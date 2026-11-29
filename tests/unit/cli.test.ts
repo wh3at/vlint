@@ -44,7 +44,7 @@ describe("Commander CLI grammar", () => {
 
   test("points from root help to the schema topic without embedding it", () => {
     const root = terminal(["--help"]).stdout;
-    expect(root).toContain("Custom rule schema: vlint help custom-rule-schema\n");
+    expect(root).toContain("Custom rule schema: `vlint help custom-rule-schema`\n");
     expect(root).not.toContain("settingsSchema");
     expect(terminal(["check", "--help"]).stdout).not.toContain("custom-rule-schema");
   });

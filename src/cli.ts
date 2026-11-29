@@ -118,7 +118,7 @@ function buildCliProgram(version: string, rawArgs: readonly string[]): {
     .name("vlint")
     .description("Detect UI layout violations in declared targets.")
     .version(`vlint ${version}`)
-    .addHelpText("after", `\nCustom rule schema: vlint help ${CUSTOM_RULE_SCHEMA_TOPIC}`)
+    .addHelpText("after", `\nCustom rule schema: \`vlint help ${CUSTOM_RULE_SCHEMA_TOPIC}\``)
     .showSuggestionAfterError();
 
   program.configureHelp({ helpWidth: HELP_WIDTH });

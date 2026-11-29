@@ -14,7 +14,7 @@ Commands:
                    selections.
   help [command]   display help for command
 
-Custom rule schema: vlint help custom-rule-schema
+Custom rule schema: `vlint help custom-rule-schema`
 
 $ vlint check --help
 Usage: vlint check [options]
