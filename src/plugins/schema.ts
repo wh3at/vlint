@@ -11,6 +11,15 @@ import { MAX_CALLBACK_SOURCE_BYTES } from "./types";
 const DANGEROUS_JSON_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 const MAX_SCHEMA_DEPTH = 16;
 const MAX_SCHEMA_PROPERTIES = 64;
+const SCHEMA_KEYWORDS: Record<PluginSchemaDescriptor["type"], readonly string[]> = {
+  object: ["properties", "required", "exactKeys"],
+  array: ["items", "minLength", "maxLength"],
+  string: ["minLength", "maxLength"],
+  number: ["minimum", "maximum"],
+  integer: ["minimum", "maximum"],
+  boolean: [],
+  null: [],
+};
 
 function pluginFailure(code: Failure["code"], message: string, rule: string | null = null): Failure {
   return { stage: "config", code, message, target: null, device: null, rule };
@@ -28,6 +37,10 @@ function byteLength(value: string): number {
   return new TextEncoder().encode(value).byteLength;
 }
 
+function isPluginSchemaType(value: unknown): value is PluginSchemaDescriptor["type"] {
+  return typeof value === "string" && Object.hasOwn(SCHEMA_KEYWORDS, value);
+}
+
 export function validatePluginSchemaDescriptor(
   value: unknown,
   path = "settingsSchema",
@@ -36,6 +49,13 @@ export function validatePluginSchemaDescriptor(
   if (depth > MAX_SCHEMA_DEPTH) return `${path}: schema is too deep`;
   if (!isPlainObject(value)) return `${path}: expected object`;
   const type = value.type;
+  if (!isPluginSchemaType(type)) return `${path}.type: unsupported schema type`;
+  const allowedKeywords = SCHEMA_KEYWORDS[type];
+  for (const key of Object.keys(value)) {
+    if (key !== "type" && !allowedKeywords.includes(key)) {
+      return `${path}.${key}: unsupported keyword for ${type} schema`;
+    }
+  }
   if (type === "object") {
     const properties = value.properties;
     if (properties !== undefined) {
@@ -67,18 +87,24 @@ export function validatePluginSchemaDescriptor(
       const childIssue = validatePluginSchemaDescriptor(value.items, `${path}.items`, depth + 1);
       if (childIssue !== null) return childIssue;
     }
+  }
+  if (type === "array" || type === "string") {
     if (value.minLength !== undefined && !Number.isInteger(value.minLength)) {
       return `${path}.minLength: expected integer`;
     }
     if (value.maxLength !== undefined && !Number.isInteger(value.maxLength)) {
       return `${path}.maxLength: expected integer`;
     }
-    return null;
   }
-  if (type === "string" || type === "number" || type === "integer" || type === "boolean" || type === "null") {
-    return null;
+  if (type === "number" || type === "integer") {
+    if (value.minimum !== undefined && !Number.isFinite(value.minimum)) {
+      return `${path}.minimum: expected finite number`;
+    }
+    if (value.maximum !== undefined && !Number.isFinite(value.maximum)) {
+      return `${path}.maximum: expected finite number`;
+    }
   }
-  return `${path}.type: unsupported schema type`;
+  return null;
 }
 
 function validateJsonAgainstSchema(

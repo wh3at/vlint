@@ -56,6 +56,21 @@ async function copyFixture(directory: string, name: string, targetName = name): 
   return targetName;
 }
 
+async function loadSettingsSchema(schemaSource: string) {
+  const directory = await temporaryDirectory();
+  const relativePath = "settings-rule.ts";
+  await writeFile(
+    join(directory, relativePath),
+    `export default {
+      contractVersion: ${PLUGIN_CONTRACT_VERSION},
+      metadata: { name: "settings-rule" },
+      settingsSchema: ${schemaSource},
+      evaluate: async () => ({ elementsInspected: 0, violations: [] }),
+    };`,
+  );
+  return loadPluginContract({ configDirectory: directory, relativePath, ruleName: "settings-rule" });
+}
+
 describe("plugin loader", () => {
   test("loads a valid plugin and validates base settings", async () => {
     const directory = await temporaryDirectory();
@@ -239,6 +254,104 @@ describe("plugin loader", () => {
     expect(loaded.ok).toBe(false);
     if (loaded.ok) return;
     expect(loaded.failure.code).toBe("plugin-contract-invalid");
+  });
+
+  test.each([
+    ['{ type: "object", properties: {}, additionalProperties: false }', "additionalProperties"],
+    ['{ type: "object", properties: { labels: { type: "array", items: { type: "string", minimum: 1 } } } }', "properties.labels.items.minimum"],
+  ])("rejects unsupported settings schema keywords in %s", async (schemaSource, keywordPath) => {
+    const loaded = await loadSettingsSchema(schemaSource);
+    expect(loaded).toMatchObject({
+      ok: false,
+      failure: {
+        code: "plugin-contract-invalid",
+        message: expect.stringContaining(`settingsSchema.${keywordPath}:`),
+      },
+    });
+  });
+
+  test.each([
+    ['{ type: "string", minLength: 1.5 }', "minLength"],
+    ['{ type: "string", maxLength: "3" }', "maxLength"],
+    ['{ type: "array", minLength: 1.5 }', "minLength"],
+    ['{ type: "array", maxLength: "3" }', "maxLength"],
+  ])("rejects non-integer settings schema lengths in %s", async (schemaSource, keyword) => {
+    const loaded = await loadSettingsSchema(schemaSource);
+    expect(loaded).toMatchObject({
+      ok: false,
+      failure: {
+        code: "plugin-contract-invalid",
+        message: expect.stringContaining(`settingsSchema.${keyword}:`),
+      },
+    });
+  });
+
+  test.each([
+    ['{ type: "number", minimum: "0" }', "minimum"],
+    ['{ type: "number", maximum: Infinity }', "maximum"],
+    ['{ type: "integer", minimum: NaN }', "minimum"],
+    ['{ type: "integer", maximum: -Infinity }', "maximum"],
+  ])("rejects non-finite settings schema bounds in %s", async (schemaSource, keyword) => {
+    const loaded = await loadSettingsSchema(schemaSource);
+    expect(loaded).toMatchObject({
+      ok: false,
+      failure: {
+        code: "plugin-contract-invalid",
+        message: expect.stringContaining(`settingsSchema.${keyword}:`),
+      },
+    });
+  });
+
+  test("keeps an empty exactKeys list as a requirement for empty settings", async () => {
+    const loaded = await loadSettingsSchema('{ type: "object", exactKeys: [] }');
+    if (!loaded.ok) throw new Error(loaded.failure.message);
+    const { settingsSchema } = loaded.value.descriptor;
+    const settingsPath = "rules.settings-rule.settings";
+
+    expect(validatePluginSettings(settingsSchema, {}, settingsPath, "settings-rule").ok).toBe(true);
+    expect(validatePluginSettings(settingsSchema, { typow: true }, settingsPath, "settings-rule")).toMatchObject({
+      ok: false,
+      failure: {
+        code: "plugin-settings-invalid",
+        message: expect.stringContaining(`${settingsPath}.typow:`),
+      },
+    });
+  });
+
+  test("measures settings string lengths in UTF-8 bytes and array lengths in elements", async () => {
+    const loaded = await loadSettingsSchema(`{
+      type: "object",
+      properties: {
+        labels: {
+          type: "array", minLength: 1, maxLength: 1,
+          items: { type: "string", minLength: 3, maxLength: 3 },
+        },
+      },
+    }`);
+    if (!loaded.ok) throw new Error(loaded.failure.message);
+    const { settingsSchema } = loaded.value.descriptor;
+    const settingsPath = "rules.settings-rule.settings";
+
+    expect(validatePluginSettings(settingsSchema, { labels: ["あ"] }, settingsPath, "settings-rule").ok).toBe(true);
+    expect(validatePluginSettings(settingsSchema, { labels: ["a"] }, settingsPath, "settings-rule")).toMatchObject({
+      ok: false,
+      failure: { message: `${settingsPath}.labels[0]: string is too short` },
+    });
+    expect(validatePluginSettings(settingsSchema, { labels: ["あ", "あ"] }, settingsPath, "settings-rule")).toMatchObject({
+      ok: false,
+      failure: { message: `${settingsPath}.labels: array is too long` },
+    });
+  });
+
+  test("loads settings schemas with negative lengths and reversed bounds", async () => {
+    const loaded = await loadSettingsSchema(`{
+      type: "object",
+      properties: {
+        label: { type: "string", minLength: 2, maxLength: -1 },
+        count: { type: "integer", minimum: 1.5, maximum: 0.5 },
+      },
+    }`);
+    expect(loaded.ok).toBe(true);
   });
 
   test("rejects missing plugin files", async () => {

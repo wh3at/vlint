@@ -30,12 +30,16 @@ export type PluginSchemaDescriptor =
       readonly maxLength?: number;
     }
   | {
-      readonly type: PluginSchemaPrimitiveType;
+      readonly type: "string";
       readonly minLength?: number;
       readonly maxLength?: number;
+    }
+  | {
+      readonly type: "number" | "integer";
       readonly minimum?: number;
       readonly maximum?: number;
-    };
+    }
+  | { readonly type: "boolean" | "null" };
 
 export interface PluginMetadata {
   readonly name: string;
