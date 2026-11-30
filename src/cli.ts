@@ -154,7 +154,7 @@ function buildCliProgram(version: string, rawArgs: readonly string[]): {
   const browser = program.command("browser").description("Manage Chromium, Firefox, and WebKit.");
   browser
     .command("install")
-    .description("Prepare or repair all three browsers and OS dependencies using Playwright.")
+    .description("Prepare or repair all three browsers; install OS dependencies only if needed and supported.")
     .option("--force", "Repair or reinstall all browser payloads.")
     .action((options: { force?: boolean }) => {
       selected = {

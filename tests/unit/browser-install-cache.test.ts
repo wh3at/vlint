@@ -19,8 +19,11 @@ const { managedExecutable } = await import(${JSON.stringify(management)});
 const expected = managedExecutable("chromium").executablePath();
 mock.module(${JSON.stringify(management)}, () => ({
   managedExecutable,
-  inspectManagedBrowsers: async () => ({ ready: true }),
-  prepareManagedBrowsers: async () => {},
+  managedBrowsersPresent: () => true,
+  inspectManagedBrowsersForInstall: async () => ({ ready: true }),
+  downloadManagedBrowsers: async () => {},
+  installManagedBrowserDependencies: async () => {},
+  supportsManagedBrowserDependencyInstall: () => false,
 }));
 const spawn = Bun.spawn;
 Bun.spawn = (options) => {
@@ -32,7 +35,8 @@ Bun.spawn = (options) => {
   })() };
 };
 const { installBrowser } = await import(${JSON.stringify(install)});
-await installBrowser({ force: false });
+const outcome = await installBrowser({ force: false });
+if (!outcome.ok) throw new Error(outcome.failure.message);
 `);
       const env: NodeJS.ProcessEnv = { ...process.env, PLAYWRIGHT_BROWSERS_PATH: "./browsers" };
       delete env.INIT_CWD;
