@@ -5,7 +5,7 @@ const container = process.env.VLINT_PRIVILEGE_CONTAINER;
   const proc = Bun.spawn(["docker", "exec", container!, "sh", "-ec", `
     cp -a "$PLAYWRIGHT_BROWSERS_PATH" /home/vlintreview/browsers
     chown -R vlintreview:vlintreview /home/vlintreview/browsers
-    lib=$(ldconfig -p | awk '/libwoff2dec[.]so[.]1[.]0[.]2 / {print $NF; exit}')
+    lib=$(ldconfig -p | awk '/libenchant-2[.]so[.]2 / {print $NF; exit}')
     test -n "$lib"
     mv "$lib" "$lib.hidden"
     trap 'mv "$lib.hidden" "$lib"' EXIT
