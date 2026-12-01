@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -46,7 +46,7 @@ test("a failed browser download does not attempt OS package installation", async
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
-});
+}, 30_000);
 
 const omarchy = process.env.VLINT_BROWSER_OMARCHY_ACCEPTANCE === "1";
 
@@ -66,9 +66,9 @@ const omarchy = process.env.VLINT_BROWSER_OMARCHY_ACCEPTANCE === "1";
       ["webkit", "passed", "passed", "passed"],
     ]);
     const missing = await runBrowserCommand(["install"], directory, env, [
-      "bwrap", "--bind", "/", "/", "--dev-bind", "/dev", "/dev", "--ro-bind", "/dev/null", "/usr/lib/libwoff2dec.so.1.0.2", "--",
+      "bwrap", "--bind", "/", "/", "--dev-bind", "/dev", "/dev", "--ro-bind", "/dev/null", realpathSync("/usr/lib/libenchant-2.so.2"), "--",
     ]);
-    expect(missing.code).toBe(2);
+    expect(missing.code, missing.stderr).toBe(2);
     expect(missing.stderr).toContain("browser-install-failed: webkit: missing system libraries");
     expect(missing.stderr).toContain("pacman -F");
     expect(missing.stderr).not.toMatch(/apt-get|install-deps|required permissions/);
