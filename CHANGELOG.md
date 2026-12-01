@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.1](https://github.com/wh3at/vlint/compare/v1.1.0...v1.1.1) (2026-12-01)
+
+
+### Bug Fixes
+
+* install browser OS dependencies only when necessary ([#87](https://github.com/wh3at/vlint/issues/87)) ([b110600](https://github.com/wh3at/vlint/commit/b1106006ab512af941794d6b6078c4556f5f618e))
+
 ## [1.1.0](https://github.com/wh3at/vlint/compare/v1.0.3...v1.1.0) (2026-11-29)
 
 
