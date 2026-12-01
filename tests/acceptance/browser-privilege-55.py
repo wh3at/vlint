@@ -73,6 +73,7 @@ for cancellation in ['SIGINT', 'SIGTERM', 'terminal-ctrl-c', 'download-SIGTERM']
             os.setgid(user.pw_gid)
             os.setuid(user.pw_uid)
             os.environ['HOME'] = user.pw_dir
+            os.environ['PLAYWRIGHT_BROWSERS_PATH'] = os.path.join(user.pw_dir, 'browsers')
             os.environ['SUDO_PROMPT'] = 'VLINT_REVIEW_PASSWORD_PROMPT:'
         os.execv('/lane/dist/vlint-linux-x64', ['/lane/dist/vlint-linux-x64', 'browser', 'install'])
     if download:

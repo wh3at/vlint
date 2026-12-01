@@ -15,6 +15,9 @@ import { expect, mock } from "bun:test";
 import coreBundle from ${JSON.stringify(join(root, "node_modules/playwright-core/lib/coreBundle.js"))};
 const registry = coreBundle.registry.registry;
 registry.validateHostRequirementsForExecutablesIfNeeded = async () => {};
+for (const name of ["chromium-headless-shell", "firefox", "webkit"]) {
+  registry.findExecutable(name)._validateHostRequirements = async () => {};
+}
 const mismatch = ${JSON.stringify(mismatch)};
 mock.module(${JSON.stringify(join(root, "node_modules/playwright/index.mjs"))}, () => Object.fromEntries(
   ["chromium", "firefox", "webkit"].map(engine => [engine, {

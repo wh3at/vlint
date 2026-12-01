@@ -49,12 +49,12 @@ vlint check --url http://localhost:3000/
 ```
 
 The installer verifies the archive checksum, stages the candidate executable,
-and uses Playwright to prepare OS dependencies and all three managed engines.
-It launch-checks each engine with an empty page before atomically replacing
+and runs its `browser install` and `browser status` before atomically replacing
 the installed executable. If preparation, launch or interruption fails, the
 previous executable remains installed and the failure is reported. Browser
 garbage collection is disabled during preparation to preserve older assets.
-Playwright may request privileges; OS package changes are not rolled back.
+If Playwright needs to install OS packages, it may request privileges; OS package
+changes are not rolled back.
 
 The default destination is `$HOME/.local/bin`; override `VLINT_INSTALL_DIR` if
 needed. If it is not on `PATH`, the installer prints the directory to add.
@@ -65,12 +65,11 @@ integrity check, not a signature.
 
 ## Browser setup
 
-`vlint browser install` prepares the Chromium headless shell, Firefox, and WebKit
-required by this vlint build. Playwright owns browser downloads, host dependency
-preparation and validation, and any required privilege prompt. There is no
-separate dependency flag, engine selection, or independent version selection.
-A host is not rejected by vlint merely because its distribution is not Ubuntu;
-Playwright's actual preparation and launch results determine availability.
+`vlint browser install` prepares and verifies the Chromium headless shell,
+Firefox, and WebKit required by this build. See [command help](#command-help) and
+the [preparation flow](src/browser/install.ts) for when Playwright installs
+OS packages. On Omarchy, if the command reports missing libraries, install them
+from your distribution’s packages and run `vlint browser install` again.
 
 ```sh
 vlint browser install
@@ -82,7 +81,8 @@ vlint browser status --format json
 configuration, downloads nothing, and does not install or repair dependencies.
 It launches each engine, creates and closes an empty page, and closes the browser.
 It exits 0 only when all three engines pass, otherwise 2; one unavailable engine
-does not prevent status from probing the others. `check` never installs browsers.
+does not prevent status from probing the others. Neither `browser status` nor
+`check` installs browsers or OS packages.
 
 Status JSON separates expected and obtained versions, version source, revision,
 Playwright-selected artifact and executable, execution host, dependency validation,
@@ -90,18 +90,19 @@ launch, empty-page, and close results. Unavailable values remain null rather tha
 being guessed. WebKit's `browser.version()` is identified as Playwright metadata,
 not independent binary verification; that provenance alone does not make it fail.
 
-The compiled three-engine preparation and offline status acceptance can be run
-in the existing Ubuntu 24.04 Docker fixture approach:
+Run the [Ubuntu 24.04 Docker acceptance test](tests/acceptance/browser-management-container.test.ts):
 
 ```sh
 bun run build:linux-x64
 VLINT_BROWSER_CONTAINER_ACCEPTANCE=1 bun test tests/acceptance/browser-management-container.test.ts
 ```
 
-This is an isolated validation environment, not a supported container distribution.
-The test uses a private browser cache with garbage collection disabled and removes
-only its own container. It exercises initial and repeated preparation, forced repair,
-offline launch readiness, and an executable-present launch failure.
+On Omarchy 4.5.0 x86_64 with working browser libraries and `bwrap`, run the
+unprivileged installation and missing-library checks after building the CLI:
+
+```sh
+VLINT_BROWSER_OMARCHY_ACCEPTANCE=1 bun test tests/acceptance/browser-management.test.ts
+```
 
 ## Command help
 

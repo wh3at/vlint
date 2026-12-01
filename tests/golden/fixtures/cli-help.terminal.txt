@@ -36,15 +36,16 @@ Options:
   -h, --help         display help for command
 
 Commands:
-  install [options]  Prepare or repair all three browsers and OS dependencies
-                     using Playwright.
+  install [options]  Prepare or repair all three browsers; install OS
+                     dependencies only if needed and supported.
   status [options]   Show browser readiness without downloading or installing.
   help [command]     display help for command
 
 $ vlint browser install --help
 Usage: vlint browser install [options]
 
-Prepare or repair all three browsers and OS dependencies using Playwright.
+Prepare or repair all three browsers; install OS dependencies only if needed and
+supported.
 
 Options:
   --force     Repair or reinstall all browser payloads.

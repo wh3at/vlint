@@ -14,6 +14,7 @@ interface Executable {
   readonly directory: string;
   readonly downloadURLs: readonly string[];
   executablePath(): string;
+  _validateHostRequirements(language: string): Promise<void>;
 }
 
 interface Registry {
@@ -23,8 +24,10 @@ interface Registry {
   validateHostRequirementsForExecutablesIfNeeded(executables: readonly Executable[], language: string): Promise<void>;
 }
 
-const registry = (coreBundle as unknown as { registry: { registry: Registry } }).registry.registry;
+const bundle = coreBundle as unknown as { registry: { registry: Registry }; utils: { isOfficiallySupportedPlatform: boolean } };
+const registry = bundle.registry.registry;
 const engines = { chromium, firefox, webkit };
+const engineNames = Object.keys(engines) as BrowserEngine[];
 
 export interface EngineReadiness extends EngineExecution {
   readonly status: "ready" | "unavailable";
@@ -54,12 +57,20 @@ export function managedEngineExecution(engine: BrowserEngine, obtainedVersion: s
   };
 }
 
-export async function prepareManagedBrowsers(force: boolean): Promise<void> {
-  process.env.PLAYWRIGHT_SKIP_BROWSER_GC = "1";
-  const executables = [managedExecutable("chromium"), managedExecutable("firefox"), managedExecutable("webkit")];
-  await registry.installDeps(executables, false);
-  await registry.install(executables, { force });
-  await registry.validateHostRequirementsForExecutablesIfNeeded(executables, "javascript");
+export function managedBrowsersPresent(): boolean {
+  return engineNames.every((engine) => existsSync(managedExecutable(engine).executablePath()));
+}
+
+export async function downloadManagedBrowsers(force: boolean): Promise<void> {
+  await registry.install(engineNames.map(managedExecutable), { force });
+}
+
+export function supportsManagedBrowserDependencyInstall(): boolean {
+  return platform() === "linux" && bundle.utils.isOfficiallySupportedPlatform;
+}
+
+export async function installManagedBrowserDependencies(): Promise<void> {
+  await registry.installDeps(engineNames.map(managedExecutable), false);
 }
 
 function withCancellation<T>(operation: Promise<T>, signal?: AbortSignal, onLateResult?: (value: T) => Promise<void>): Promise<T> {
@@ -87,9 +98,29 @@ function withCancellation<T>(operation: Promise<T>, signal?: AbortSignal, onLate
   });
 }
 
-export async function inspectManagedBrowsers(signal?: AbortSignal): Promise<{ ready: boolean; host: { platform: string; architecture: string; release: string }; engines: EngineReadiness[] }> {
+function reportedMissingLinuxLibraries(error: unknown): readonly string[] | undefined {
+  if (!(error instanceof Error)) return undefined;
+  const [opening, border, heading, ...details] = error.message.split("\n");
+  if (opening !== "" || !border?.startsWith("╔") || !heading?.startsWith("║ Host system is missing dependencies to run browsers.")) return undefined;
+  return details.flatMap((line) => {
+    const library = /^║\s+(\S+\.so(?:\.\S+)?)\s+║$/.exec(line)?.[1];
+    return library === undefined ? [] : [library];
+  });
+}
+
+export async function inspectManagedBrowsers(signal?: AbortSignal) {
+  const { ready, host, engines } = await probeManagedBrowsers(signal, "cached");
+  return { ready, host, engines };
+}
+
+export function inspectManagedBrowsersForInstall(signal?: AbortSignal) {
+  return probeManagedBrowsers(signal, "fresh");
+}
+
+async function probeManagedBrowsers(signal: AbortSignal | undefined, validation: "cached" | "fresh") {
   const results: EngineReadiness[] = [];
-  for (const engine of Object.keys(engines) as BrowserEngine[]) {
+  const missingLibrariesByEngine = new Map<BrowserEngine, readonly string[]>();
+  for (const engine of engineNames) {
     signal?.throwIfAborted();
     const executable = managedExecutable(engine);
     const path = executable.executablePath();
@@ -103,7 +134,10 @@ export async function inspectManagedBrowsers(signal?: AbortSignal): Promise<{ re
     try {
       signal?.throwIfAborted();
       dependencyValidation = "failed";
-      await withCancellation(registry.validateHostRequirementsForExecutablesIfNeeded([executable], "javascript"), signal);
+      const validate = validation === "fresh"
+        ? executable._validateHostRequirements("javascript")
+        : registry.validateHostRequirementsForExecutablesIfNeeded([executable], "javascript");
+      await withCancellation(validate, signal);
       dependencyValidation = "passed";
       launch = "failed";
       browser = await withCancellation(engines[engine].launch({ headless: true, timeout: 30_000 }), signal, (lateBrowser) => lateBrowser.close());
@@ -118,6 +152,10 @@ export async function inspectManagedBrowsers(signal?: AbortSignal): Promise<{ re
       emptyPage = "passed";
     } catch (error) {
       signal?.throwIfAborted();
+      if (validation === "fresh" && dependencyValidation === "failed") {
+        const missingLibraries = reportedMissingLinuxLibraries(error);
+        if (missingLibraries !== undefined) missingLibrariesByEngine.set(engine, missingLibraries);
+      }
       diagnostic = escapeTerminal(error instanceof Error ? error.message : String(error));
     } finally {
       if (browser !== undefined) {
@@ -135,5 +173,5 @@ export async function inspectManagedBrowsers(signal?: AbortSignal): Promise<{ re
     results.push({ ...managedEngineExecution(engine, obtainedVersion), status: ready ? "ready" : "unavailable",
       executablePresent: existsSync(path), dependencyValidation, launch, emptyPage, close, diagnostic });
   }
-  return { ready: results.every((result) => result.status === "ready"), host: { platform: platform(), architecture: arch(), release: release() }, engines: results };
+  return { ready: results.every((result) => result.status === "ready"), host: { platform: platform(), architecture: arch(), release: release() }, engines: results, missingLibrariesByEngine };
 }
