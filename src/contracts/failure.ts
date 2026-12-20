@@ -88,6 +88,17 @@ export type FailureCode =
   | "local-fact-invalid"
   | "signal-interrupt";
 
+export type MeasurementPhase = "before" | "after";
+
+export interface FailedFont {
+  readonly family: string;
+  readonly weight: string;
+}
+
+export type MeasurementDiagnostic =
+  | { readonly phase: MeasurementPhase; readonly reason: "font-error"; readonly failedFonts: readonly FailedFont[] }
+  | { readonly phase: MeasurementPhase; readonly reason: "dom-not-ready" | "fonts-loading" | "state-check-failed" };
+
 export interface Failure {
   readonly stage: FailureStage;
   readonly code: FailureCode;
@@ -96,6 +107,7 @@ export interface Failure {
   readonly device: string | null;
   readonly rule: string | null;
   readonly actualUrl?: string;
+  readonly measurement?: MeasurementDiagnostic;
 }
 
 export type BoundaryResult<T> =

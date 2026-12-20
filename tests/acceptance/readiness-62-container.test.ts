@@ -17,7 +17,7 @@ const container = process.env.VLINT_READINESS_CONTAINER;
       metadata: { name: "font-boundary", description: "load a failing font during measurement" },
       settingsSchema: { type: "object", properties: {}, required: [], exactKeys: [] },
       evaluate: async () => {
-        const face = new FontFace("broken", "url(/missing.woff2)");
+        const face = new FontFace("broken", "url(/missing.woff2)", { weight: "700" });
         document.fonts.add(face);
         await face.load().catch(() => {});
         await document.fonts.ready;
@@ -43,6 +43,7 @@ const container = process.env.VLINT_READINESS_CONTAINER;
       expect(item.rules[0].elementsInspected).toBe(1);
       expect(item.rules[1].status).toBe("failed");
       expect(item.rules[1].failure.code).toBe("font-load-failed");
+      expect(item.rules[1].failure.measurement).toEqual({ phase: "after", reason: "font-error", failedFonts: [{ family: "broken", weight: "700" }] });
     }
   } finally { server.stop(true); await rm(directory, { recursive: true, force: true }); }
 }, 120_000);
