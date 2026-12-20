@@ -557,6 +557,18 @@ common emulation settings live in `execution.devices`, UAs in
 `execution.host` / `execution.engines`. A failed rule retains its independent later
 rule results; URL/ready/font boundary failure stops that case's remaining rules.
 
+For rule-level `ready-lost` and `font-load-failed` failures, read
+`diagnostics[].rules[].failure.measurement` in JSON or the same rule's
+`failure.measurement` in the full report. The `phase` is `before` or `after`
+rule evaluation. The `reason` describes what vlint observed:
+
+- `dom-not-ready`: the declared DOM condition was not satisfied.
+- `fonts-loading`: fonts were still loading after evaluation.
+- `font-error`: `failedFonts` lists the `family` and `weight` of each observed
+  `FontFace` with status `error`.
+- `state-check-failed`: vlint could not read the state. This does not establish
+  that a font failed to load.
+
 Local violations carry `message`, `locator`, `geometry`, and `details`. Table-header
 violations include `candidateSource`, `text`, `lineCount`, `lineTops`,
 `lineTopTolerancePx`, `geometry`, and `locator`. Rule `candidateDiagnostics` retain

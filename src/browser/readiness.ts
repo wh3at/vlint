@@ -1,26 +1,6 @@
 import type { Page } from "playwright";
 import type { ReadyState } from "../contracts/config";
-import { boundaryFailure, boundarySuccess, type BoundaryResult, type Failure } from "../contracts/failure";
-
-/**
- * Minimal view of the browser-side font machinery read inside `page.evaluate`.
- *
- * The project intentionally does not load the DOM lib, so the page global is
- * narrowed through these named types (assigned to a named const) rather than
- * asserted inline at a member access.
- */
-interface PageFontFace {
-  readonly status: string;
-}
-
-interface PageFontFaceSet {
-  readonly status: string;
-  forEach(callback: (face: PageFontFace) => void): void;
-}
-
-interface PageGlobal {
-  readonly document: { readonly fonts: PageFontFaceSet };
-}
+import { boundaryFailure, boundarySuccess, type BoundaryResult, type FailedFont, type Failure, type MeasurementPhase } from "../contracts/failure";
 
 /** Monotonic budget shared across the target acquisition stages (KTD7). */
 export interface Deadline {
@@ -156,33 +136,43 @@ export async function waitForReadyCondition(
   return boundarySuccess(undefined);
 }
 
-function readFontState(): "loading" | "failed" | "loaded" {
-  const { fonts } = (globalThis as unknown as PageGlobal).document;
-  if (fonts.status === "loading") return "loading";
-  let failed = false;
-  fonts.forEach((face) => {
-    if (face.status === "error") failed = true;
+export function readFontState(mode: "wait" | "boundary") {
+  if (mode === "boundary") document.documentElement.getBoundingClientRect();
+  const status = mode === "wait" ? document.fonts.status : undefined;
+  if (status === "loading") return { status, failedFonts: [], url: location.href };
+
+  const failedFonts: FailedFont[] = [];
+  document.fonts.forEach((face) => {
+    if (face.status === "error") failedFonts.push({ family: face.family, weight: face.weight });
   });
-  return failed ? "failed" : "loaded";
+  return { url: location.href, status: status ?? document.fonts.status, failedFonts };
+}
+
+export function fontLoadFailure(phase: MeasurementPhase | "initial", failedFonts: readonly FailedFont[] = []): Failure {
+  const message = failedFonts.length ? "one or more web fonts failed to load" : "web font readiness check failed";
+  if (phase === "initial") return fontFailure("font-load-failed", message);
+  return {
+    ...fontFailure("font-load-failed", `${message} ${phase} rule evaluation`),
+    measurement: failedFonts.length ? { phase, reason: "font-error", failedFonts } : { phase, reason: "state-check-failed" },
+  };
 }
 
 export async function waitForFonts(
   page: Page,
   deadline: Deadline,
   signal: AbortSignal | undefined = undefined,
+  phase: "initial" | "before" = "initial",
 ): Promise<BoundaryResult<void>> {
   let waitingForLoad = false;
   try {
     while (true) {
-      const state = await raceDeadline(deadline, signal, () => page.evaluate(readFontState));
-      if (state === "loaded") return boundarySuccess(undefined);
-      if (state === "failed") {
-        return boundaryFailure(fontFailure("font-load-failed", "one or more web fonts failed to load"));
-      }
+      const state = await raceDeadline(deadline, signal, () => page.evaluate(readFontState, "wait" as const));
+      if (state.failedFonts.length) return boundaryFailure(fontLoadFailure(phase, state.failedFonts));
+      if (state.status === "loaded") return boundarySuccess(undefined);
       waitingForLoad = true;
       await raceDeadline(deadline, signal, () =>
         page.waitForFunction(
-          () => (globalThis as unknown as PageGlobal).document.fonts.status === "loaded",
+          () => document.fonts.status === "loaded",
           undefined,
           { timeout: deadline.remainingMs() },
         ).then((handle) => handle.dispose()),
@@ -196,6 +186,6 @@ export async function waitForFonts(
         ? fontFailure("font-load-timeout", "web fonts did not settle within the target deadline")
         : fontFailure("font-check-timeout", "the browser did not return the web font state within the deadline"));
     }
-    return boundaryFailure(fontFailure("font-load-failed", "web font readiness check failed"));
+    return boundaryFailure(fontLoadFailure(phase));
   }
 }

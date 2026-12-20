@@ -1133,6 +1133,11 @@ describe("compiled vlint binary acceptance", () => {
       if (persistent) {
         expect(measured?.failure).toMatchObject({ code: mode.startsWith("url") ? "url-mismatch" : "ready-lost", target: "fixture", device: "desktop", rule: "transient-state" });
         if (mode.startsWith("url")) expect(measured?.failure?.actualUrl).toContain("/different?token=observed#fragment");
+        else {
+          const measurement = { phase: "after", reason: "dom-not-ready" } as const;
+          expect(measured?.failure?.measurement).toEqual(measurement);
+          expect(JSON.parse(result.stdout).diagnostics[0].rules[0].failure.measurement).toEqual(measurement);
+        }
       } else {
         expect(measured?.failure).toBeNull();
         expect(measured?.elementsInspected).toBe(1);
