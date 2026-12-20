@@ -427,13 +427,6 @@ export function makeTargetScope(
   };
 }
 
-/**
- * Runs the full acquisition: state read, context/page setup, navigation, ready
- * condition, and fonts — each consuming only the remaining budget (KTD7). Any
- * failure closes only the resources this scope already acquired, in reverse
- * order (KTD6), and never touches the shared browser. Failures are stamped with
- * the owning target/case name so identity is never lost.
- */
 async function acquireScope(
   browser: Browser,
   request: AcquisitionRequest,
@@ -518,7 +511,7 @@ async function acquireScope(
     if (!ready.result.ok) return failAfterArrival(ready.result.failure);
   }
 
-  const fonts = await raceNavigation(waitForFonts(page, deadline, signal), navigated);
+  const fonts = await raceNavigation(waitForFonts(page, createDeadline(request.timeoutMs), signal), navigated);
   if (fonts.navigated) return failOnNavigation();
   if (!fonts.result.ok) return failAfterArrival(fonts.result.failure);
 

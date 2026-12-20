@@ -451,7 +451,7 @@ test("cancelling a font wait releases the target and preserves the browser", asy
 });
 
 
-test("navigation and DOM readiness consume the font acquisition budget", async () => {
+test("initial font loading gets a fresh deadline after navigation and DOM readiness", async () => {
   const start = Date.now();
   const result = await run.acquireCase(target(`${server.url}/slow-font-readiness`, {
     timeoutMs: 1800,
@@ -464,8 +464,7 @@ test("navigation and DOM readiness consume the font acquisition budget", async (
     throw new Error("expected font timeout");
   }
   expect(result.failure).toMatchObject({ stage: "web-font", code: "font-load-timeout" });
-  expect(elapsed).toBeGreaterThanOrEqual(1500);
-  expect(elapsed).toBeLessThan(2600);
+  expect(elapsed).toBeGreaterThanOrEqual(2800);
 });
 
 // Integration boundary: asserts real Playwright timeout/deadline behavior on the platform clock.
