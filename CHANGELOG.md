@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.0](https://github.com/wh3at/vlint/compare/v1.1.2...v1.2.0) (2026-12-20)
+
+
+### Features
+
+* report when and why rule readiness checks fail ([#93](https://github.com/wh3at/vlint/issues/93)) ([444ed18](https://github.com/wh3at/vlint/commit/444ed18f6aa60589eaf1f3c2e83946abaa8a22d2))
+
 ## [1.1.2](https://github.com/wh3at/vlint/compare/v1.1.1...v1.1.2) (2026-12-20)
 
 
