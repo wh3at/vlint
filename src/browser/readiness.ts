@@ -156,55 +156,46 @@ export async function waitForReadyCondition(
   return boundarySuccess(undefined);
 }
 
-/**
- * Waits for web fonts to settle within the remaining target budget, then
- * verifies no face errored. A never-settling font set is `font-load-timeout`; a face
- * that failed to load is `font-load-failed`; an abort is an interrupt failure.
- */
+function readFontState(): "loading" | "failed" | "loaded" {
+  const { fonts } = (globalThis as unknown as PageGlobal).document;
+  if (fonts.status === "loading") return "loading";
+  let failed = false;
+  fonts.forEach((face) => {
+    if (face.status === "error") failed = true;
+  });
+  return failed ? "failed" : "loaded";
+}
+
 export async function waitForFonts(
   page: Page,
   deadline: Deadline,
   signal: AbortSignal | undefined = undefined,
 ): Promise<BoundaryResult<void>> {
-  if (signalAborted(signal)) return boundaryFailure(interruptFailure());
-  const timeout = deadline.remainingMs();
-  if (timeout <= 0) return boundaryFailure(fontFailure("font-load-timeout", "web fonts did not settle within the target deadline"));
+  let waitingForLoad = false;
   try {
-    await raceDeadline(deadline, signal, () =>
-      page.waitForFunction(
-        () => {
-          const global = globalThis as unknown as PageGlobal;
-          return global.document.fonts.status === "loaded";
-        },
-        undefined,
-        { timeout },
-      ).then((handle) => handle.dispose()),
-    );
+    while (true) {
+      const state = await raceDeadline(deadline, signal, () => page.evaluate(readFontState));
+      if (state === "loaded") return boundarySuccess(undefined);
+      if (state === "failed") {
+        return boundaryFailure(fontFailure("font-load-failed", "one or more web fonts failed to load"));
+      }
+      waitingForLoad = true;
+      await raceDeadline(deadline, signal, () =>
+        page.waitForFunction(
+          () => (globalThis as unknown as PageGlobal).document.fonts.status === "loaded",
+          undefined,
+          { timeout: deadline.remainingMs() },
+        ).then((handle) => handle.dispose()),
+      );
+      waitingForLoad = false;
+    }
   } catch (error) {
     if (isAbortError(error)) return boundaryFailure(interruptFailure());
     if (isTimeoutError(error)) {
-      return boundaryFailure(fontFailure("font-load-timeout", "web fonts did not settle within the target deadline"));
+      return boundaryFailure(waitingForLoad
+        ? fontFailure("font-load-timeout", "web fonts did not settle within the target deadline")
+        : fontFailure("font-check-timeout", "the browser did not return the web font state within the deadline"));
     }
     return boundaryFailure(fontFailure("font-load-failed", "web font readiness check failed"));
   }
-
-  let errorFaces = 0;
-  try {
-    errorFaces = await raceDeadline(deadline, signal, () => page.evaluate(() => {
-      const global = globalThis as unknown as PageGlobal;
-      let count = 0;
-      global.document.fonts.forEach((face) => {
-        if (face.status === "error") count += 1;
-      });
-      return count;
-    }));
-  } catch (error) {
-    if (isAbortError(error)) return boundaryFailure(interruptFailure());
-    if (isTimeoutError(error)) return boundaryFailure(fontFailure("font-load-timeout", "web fonts did not settle within the target deadline"));
-    return boundaryFailure(fontFailure("font-load-failed", "web font readiness check failed"));
-  }
-  if (errorFaces > 0) {
-    return boundaryFailure(fontFailure("font-load-failed", "one or more web fonts failed to load"));
-  }
-  return boundarySuccess(undefined);
 }

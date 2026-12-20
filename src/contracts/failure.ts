@@ -56,6 +56,7 @@ export type FailureCode =
   | "minimum-inspected-unmet"
   | "elements-inspected-invalid"
   | "font-load-failed"
+  | "font-check-timeout"
   | "font-load-timeout"
   | "candidate-selector-invalid"
   | "exclude-selector-invalid"

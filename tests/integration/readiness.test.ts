@@ -77,6 +77,19 @@ test("waitForFonts maps a failed font face to font-load-failed", async () => {
   });
 });
 
+test("a busy page without web fonts reports a browser response timeout", async () => {
+  await withPage(`${server.url}/ready-attached.html`, async (page) => {
+    expect(await page.evaluate(() => [document.fonts.size, document.fonts.status])).toEqual([0, "loaded"]);
+    const busy = page.evaluate(() => {
+      const end = performance.now() + 500;
+      while (performance.now() < end) {}
+    });
+    const result = await waitForFonts(page, createDeadline(200));
+    await busy;
+    expect(result).toMatchObject({ ok: false, failure: { stage: "web-font", code: "font-check-timeout" } });
+  });
+});
+
 test("waitForFonts returns a timeout for an exhausted deadline on an acquired page", async () => {
   await withPage(`${server.url}/font-ok.html`, async (page) => {
     const controller = new AbortController();
@@ -84,7 +97,7 @@ test("waitForFonts returns a timeout for an exhausted deadline on an acquired pa
     try {
       const result = await waitForFonts(page, createDeadline(0), controller.signal);
       expect(result.ok).toBe(false);
-      if (!result.ok) expect(result.failure).toMatchObject({ stage: "web-font", code: "font-load-timeout" });
+      if (!result.ok) expect(result.failure).toMatchObject({ stage: "web-font", code: "font-check-timeout" });
     } finally {
       clearTimeout(watchdog);
     }
@@ -95,6 +108,7 @@ test("waitForFonts returns a timeout for an exhausted deadline on an acquired pa
 test("waitForFonts maps a never-loading font to font-load-timeout", async () => {
   await withPage(`${server.url}/font-hang.html`, async (page) => {
     const result = await waitForFonts(page, createDeadline(1500));
+    expect(result.ok).toBe(false);
     if (!result.ok) {
       expect(result.failure.code).toBe("font-load-timeout");
       expect(result.failure.stage).toBe("web-font");
