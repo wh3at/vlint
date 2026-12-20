@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.2](https://github.com/wh3at/vlint/compare/v1.1.1...v1.1.2) (2026-12-20)
+
+
+### Bug Fixes
+
+* distinguish browser response timeouts from initial font loading delays ([#90](https://github.com/wh3at/vlint/issues/90)) ([af1ae40](https://github.com/wh3at/vlint/commit/af1ae400a5636e367b2ac700c9e3968d9e565dd4))
+
 ## [1.1.1](https://github.com/wh3at/vlint/compare/v1.1.0...v1.1.1) (2026-12-01)
 
 
