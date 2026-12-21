@@ -557,6 +557,18 @@ common emulation settings live in `execution.devices`, UAs in
 `execution.host` / `execution.engines`. A failed rule retains its independent later
 rule results; URL/ready/font boundary failure stops that case's remaining rules.
 
+In both JSON and the full report, `failure.message` explains vlint's classification.
+When a readiness, navigation, or measurement check throws, `failure.causeMessage`
+records the original message.
+If a boundary check takes precedence over a failed font wait or rule evaluation,
+`failure.relatedFailure` retains the earlier classification and its cause, if any.
+Only the primary failure counts toward the result. JSON applies the same path
+masking and length limit to both messages; the private report keeps the originals.
+
+During initial page preparation and before or after a rule, `failure.failedFonts`
+lists the `family` and `weight` of each observed failed font. This replaces
+`failure.measurement.failedFonts`.
+
 For rule-level `ready-lost` and `font-load-failed` failures, read
 `diagnostics[].rules[].failure.measurement` in JSON or the same rule's
 `failure.measurement` in the full report. The `phase` is `before` or `after`
@@ -564,8 +576,7 @@ rule evaluation. The `reason` describes what vlint observed:
 
 - `dom-not-ready`: the declared DOM condition was not satisfied.
 - `fonts-loading`: fonts were still loading after evaluation.
-- `font-error`: `failedFonts` lists the `family` and `weight` of each observed
-  `FontFace` with status `error`.
+- `font-error`: a `FontFace` had status `error`.
 - `state-check-failed`: vlint could not read the state. This does not establish
   that a font failed to load.
 

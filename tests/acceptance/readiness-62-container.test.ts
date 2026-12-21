@@ -43,7 +43,8 @@ const container = process.env.VLINT_READINESS_CONTAINER;
       expect(item.rules[0].elementsInspected).toBe(1);
       expect(item.rules[1].status).toBe("failed");
       expect(item.rules[1].failure.code).toBe("font-load-failed");
-      expect(item.rules[1].failure.measurement).toEqual({ phase: "after", reason: "font-error", failedFonts: [{ family: "broken", weight: "700" }] });
+      expect(item.rules[1].failure.measurement).toEqual({ phase: "after", reason: "font-error" });
+      expect(item.rules[1].failure.failedFonts).toEqual([{ family: "broken", weight: "700" }]);
     }
   } finally { server.stop(true); await rm(directory, { recursive: true, force: true }); }
 }, 120_000);

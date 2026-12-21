@@ -18,6 +18,7 @@ import type {
 } from "../contracts/evaluation";
 import {
   boundaryFailure,
+  ruleScriptFailure,
   type BoundaryResult,
   type Failure,
 } from "../contracts/failure";
@@ -89,13 +90,12 @@ function scopeFailure(failure: Failure, target: string | null, device: string | 
 }
 
 function unexpectedFailure(
-  code: "browser-launch-failed" | "browser-context-failed" | "browser-cleanup-failed" | "rule-script-failed",
+  code: "browser-launch-failed" | "browser-context-failed" | "browser-cleanup-failed",
   target: string | null,
   device: string | null,
   rule: string | null,
 ): Failure {
-  const stage = code === "rule-script-failed" ? "rule-evaluation" : "browser-setup";
-  return { stage, code, message: "internal adapter operation failed", target, device, rule };
+  return { stage: "browser-setup", code, message: "internal adapter operation failed", target, device, rule };
 }
 
 function seededCases(plan: ResolvedCheckPlan): MutableCaseResult[] {
@@ -337,15 +337,13 @@ export async function runResolvedCheck<PageHandle>(
         let outcome: RuleEvaluationOutcome;
         try {
           outcome = await dependencies.evaluate(targetScope.page, effectiveRule, options.signal);
-        } catch {
+        } catch (error) {
           outcome = {
             facts: { elementsInspected: 0, violations: [] },
-            failure: unexpectedFailure(
-              "rule-script-failed",
-              auditCase.name,
-              auditCase.deviceName,
-              effectiveRule.name,
-            ),
+            failure: {
+              ...ruleScriptFailure(error),
+              target: auditCase.name, device: auditCase.deviceName, rule: effectiveRule.name,
+            },
           };
         }
         const count = outcome.facts?.elementsInspected;

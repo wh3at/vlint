@@ -1,6 +1,6 @@
 import type { Page } from "playwright";
 import type { ReadyState } from "../contracts/config";
-import { boundaryFailure, boundarySuccess, type BoundaryResult, type FailedFont, type Failure, type MeasurementPhase } from "../contracts/failure";
+import { boundaryFailure, boundarySuccess, causeMessage, type BoundaryResult, type FailedFont, type Failure, type MeasurementPhase } from "../contracts/failure";
 
 /** Monotonic budget shared across the target acquisition stages (KTD7). */
 export interface Deadline {
@@ -88,13 +88,16 @@ export function raceDeadline<T>(deadline: Deadline, signal: AbortSignal | undefi
       return task();
     }).then(
       (value) => { cleanup(); if (deadline.remainingMs() <= 0) reject(deadlineError()); else resolve(value); },
-      (error: unknown) => { cleanup(); if (deadline.remainingMs() <= 0 && !isAbortError(error)) reject(deadlineError()); else reject(error); },
+      (error: unknown) => {
+        cleanup();
+        reject(deadline.remainingMs() <= 0 && !isAbortError(error) ? deadlineError(causeMessage(error)) : error);
+      },
     );
   });
 }
 
-function deadlineError(): Error {
-  const error = new Error("deadline exceeded");
+function deadlineError(message = "deadline exceeded"): Error {
+  const error = new Error(message);
   error.name = "TimeoutError";
   return error;
 }
@@ -128,10 +131,10 @@ export async function waitForReadyCondition(
     await raceAbort(signal, page.waitForSelector(selector, { state, timeout }));
   } catch (error) {
     if (isAbortError(error)) return boundaryFailure(interruptFailure());
-    if (isTimeoutError(error)) {
-      return boundaryFailure(readyFailure("ready-timeout", "ready condition was not reached within the target deadline"));
-    }
-    return boundaryFailure(readyFailure("ready-invalid-selector", "ready selector is invalid"));
+    const failure = isTimeoutError(error)
+      ? readyFailure("ready-timeout", "ready condition was not reached within the target deadline")
+      : readyFailure("ready-invalid-selector", "ready selector is invalid");
+    return boundaryFailure({ ...failure, causeMessage: causeMessage(error) });
   }
   return boundarySuccess(undefined);
 }
@@ -150,10 +153,11 @@ export function readFontState(mode: "wait" | "boundary") {
 
 export function fontLoadFailure(phase: MeasurementPhase | "initial", failedFonts: readonly FailedFont[] = []): Failure {
   const message = failedFonts.length ? "one or more web fonts failed to load" : "web font readiness check failed";
-  if (phase === "initial") return fontFailure("font-load-failed", message);
+  const failure = fontFailure("font-load-failed", phase === "initial" ? message : `${message} ${phase} rule evaluation`);
   return {
-    ...fontFailure("font-load-failed", `${message} ${phase} rule evaluation`),
-    measurement: failedFonts.length ? { phase, reason: "font-error", failedFonts } : { phase, reason: "state-check-failed" },
+    ...failure,
+    ...(failedFonts.length ? { failedFonts } : {}),
+    ...(phase === "initial" ? {} : { measurement: { phase, reason: failedFonts.length ? "font-error" : "state-check-failed" } }),
   };
 }
 
@@ -181,11 +185,10 @@ export async function waitForFonts(
     }
   } catch (error) {
     if (isAbortError(error)) return boundaryFailure(interruptFailure());
-    if (isTimeoutError(error)) {
-      return boundaryFailure(waitingForLoad
-        ? fontFailure("font-load-timeout", "web fonts did not settle within the target deadline")
-        : fontFailure("font-check-timeout", "the browser did not return the web font state within the deadline"));
-    }
-    return boundaryFailure(fontLoadFailure(phase));
+    if (!isTimeoutError(error)) return boundaryFailure({ ...fontLoadFailure(phase), causeMessage: causeMessage(error) });
+    const failure = waitingForLoad
+      ? fontFailure("font-load-timeout", "web fonts did not settle within the target deadline")
+      : fontFailure("font-check-timeout", "the browser did not return the web font state within the deadline");
+    return boundaryFailure({ ...failure, causeMessage: causeMessage(error) });
   }
 }

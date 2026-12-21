@@ -95,19 +95,51 @@ export interface FailedFont {
   readonly weight: string;
 }
 
-export type MeasurementDiagnostic =
-  | { readonly phase: MeasurementPhase; readonly reason: "font-error"; readonly failedFonts: readonly FailedFont[] }
-  | { readonly phase: MeasurementPhase; readonly reason: "dom-not-ready" | "fonts-loading" | "state-check-failed" };
+export interface MeasurementDiagnostic {
+  readonly phase: MeasurementPhase;
+  readonly reason: "font-error" | "dom-not-ready" | "fonts-loading" | "state-check-failed";
+}
 
-export interface Failure {
+export interface FailureDetail {
   readonly stage: FailureStage;
   readonly code: FailureCode;
   readonly message: string;
+  readonly causeMessage?: string;
+}
+
+export interface Failure extends FailureDetail {
+  readonly failedFonts?: readonly FailedFont[];
+  readonly relatedFailure?: FailureDetail;
   readonly target: string | null;
   readonly device: string | null;
   readonly rule: string | null;
   readonly actualUrl?: string;
   readonly measurement?: MeasurementDiagnostic;
+}
+
+export function causeMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+export function ruleScriptFailure(error: unknown): FailureDetail {
+  return {
+    stage: "rule-evaluation", code: "rule-script-failed",
+    message: "internal adapter operation failed", causeMessage: causeMessage(error),
+  };
+}
+
+export function withRelatedFailure(primary: Failure, earlier: Failure): Failure {
+  const { stage, code, message, causeMessage } = earlier;
+  const current = primary.failedFonts ?? [];
+  const missing = earlier.failedFonts?.filter(font => !current.some(
+    observed => observed.family === font.family && observed.weight === font.weight,
+  ));
+  const result = missing?.length ? { ...primary, failedFonts: [...current, ...missing] } : primary;
+  if (earlier.failedFonts && primary.failedFonts && code === primary.code && causeMessage === undefined) return result;
+  return {
+    ...result,
+    relatedFailure: { stage, code, message, ...(causeMessage !== undefined && { causeMessage }) },
+  };
 }
 
 export type BoundaryResult<T> =
