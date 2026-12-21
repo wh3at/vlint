@@ -343,6 +343,59 @@ describe("compiled vlint binary acceptance", () => {
       expect(result.exitCode, result.stderr).toBe(2);
       const parsed = await readReport(result.stdout);
       expect(firstFailure(parsed)).toMatchObject({ stage: "web-font", code: "font-load-failed", target: "font" });
+      const fonts = [{ family: "BrokenFont", weight: "normal" }];
+      expect(firstFailure(parsed)?.failedFonts).toEqual(fonts);
+      expect(JSON.parse(result.stdout).diagnostics[0].failures[0].failedFonts).toEqual(fonts);
+    }, CHECK_TIMEOUT);
+
+    test("JSON and report retain distinct font wait and boundary exceptions", async () => {
+      const cwd = await tempDir();
+      const server = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response(`
+        <main id="ready"></main>
+        <script>
+          let reads = 0;
+          document.fonts.forEach = () => {
+            if (location.pathname !== "/") throw new Error("initial " + location.pathname);
+            if (++reads === 2) throw new Error("wait failed at /private/test/wait.js");
+            if (reads === 3) throw new Error("boundary failed at /private/test/boundary.js");
+          };
+        </script>`, { headers: { "content-type": "text/html" } }) });
+      try {
+        await writeConfig(cwd, {
+          provider: { type: "static", targets: [
+            { name: "page", url: server.url.href, readyCondition: { selector: "#ready", state: "attached" } },
+            { name: "first", url: new URL("/first", server.url).href },
+            { name: "second", url: new URL("/second", server.url).href },
+          ] },
+          rules: [{ name: "tabs", type: "tab-label-single-line" }],
+        });
+        const result = await execBinary(["check", "--format", "json"], cwd);
+        expect(result.exitCode, result.stderr).toBe(2);
+        expect(result.stderr).toBe("");
+        const report = await readReport(result.stdout);
+        expect(report.summary.executionFailures).toBe(3);
+        const { diagnostics } = JSON.parse(result.stdout);
+        for (const cases of [diagnostics, report.cases]) {
+          const failure = cases[0].rules[0].failure;
+          expect(failure.code).toBe("ready-lost");
+          expect(failure.message).toContain("ready state could not be verified");
+          expect(failure.causeMessage).toContain("boundary failed");
+          expect(failure.relatedFailure.code).toBe("font-load-failed");
+          expect(failure.relatedFailure.causeMessage).toContain("wait failed");
+          for (const [index, name] of ["first", "second"].entries()) {
+            const initial = cases[index + 1].failures[0];
+            expect(initial.code).toBe("font-load-failed");
+            expect(initial.message).toBe("web font readiness check failed");
+            expect(initial.causeMessage).toContain(`initial /${name}`);
+          }
+        }
+        expect(result.stdout).not.toContain("/private/test/");
+        const failure = report.cases[0]?.rules[0]?.failure;
+        expect(failure?.causeMessage).toContain("/private/test/boundary.js");
+        expect(failure?.relatedFailure?.causeMessage).toContain("/private/test/wait.js");
+      } finally {
+        server.stop(true);
+      }
     }, CHECK_TIMEOUT);
 
     test("invalid ready selector classifies ready-invalid-selector (exit 2)", async () => {

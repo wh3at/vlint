@@ -1,7 +1,7 @@
 import type { Frame, Page, Request } from "playwright";
 import type { EffectiveAuditCase } from "../contracts/config";
 import type { RuleEvaluationOutcome } from "../contracts/evaluation";
-import type { Failure, MeasurementPhase } from "../contracts/failure";
+import { causeMessage, ruleScriptFailure, withRelatedFailure, type Failure, type MeasurementPhase } from "../contracts/failure";
 import { createDeadline, fontLoadFailure, interruptFailure, isAbortError, isTimeoutError, raceDeadline, readFontState, waitForFonts } from "./readiness";
 
 export function sameUrl(left: string, right: string): boolean {
@@ -71,15 +71,20 @@ async function checkBoundary(page: Page, auditCase: EffectiveAuditCase, fixedUrl
     }
     const snapshot = await page.evaluate(readFontState, "boundary" as const);
     const actualUrl = snapshot.url;
-    if (!sameUrl(actualUrl, fixedUrl)) return navigationFailure(actualUrl);
+    if (!sameUrl(actualUrl, fixedUrl)) {
+      const failure = navigationFailure(actualUrl);
+      return snapshot.failedFonts.length ? { ...failure, failedFonts: snapshot.failedFonts } : failure;
+    }
     if (snapshot.failedFonts.length) return { ...fontLoadFailure(phase, snapshot.failedFonts), ...scope, actualUrl };
     if (!ready) return readyLost(actualUrl, "dom-not-ready");
     if (snapshot.status !== "loaded") return phase === "before" ? "fonts-loading" : readyLost(actualUrl, "fonts-loading");
     return null;
-  } catch {
+  } catch (error) {
     const actualUrl = page.url();
-    if (!sameUrl(actualUrl, fixedUrl) || auditCase.readyCondition === null) return navigationFailure(actualUrl);
-    return readyLost(actualUrl, "state-check-failed");
+    const failure = !sameUrl(actualUrl, fixedUrl) || auditCase.readyCondition === null
+      ? navigationFailure(actualUrl)
+      : readyLost(actualUrl, "state-check-failed");
+    return { ...failure, causeMessage: causeMessage(error) };
   }
 }
 
@@ -103,10 +108,15 @@ export async function measureRule(
       boundary = await raceDeadline(deadline, signal, () => checkBoundary(page, auditCase, fixedUrl, "before"));
     } catch (error) {
       if (isAbortError(error)) return failedMeasurement(interruptFailure());
-      if (isTimeoutError(error)) return failedMeasurement({ stage: "web-font", code: "font-load-timeout", message: "web fonts did not settle within the target deadline", target: auditCase.name, device: auditCase.deviceName, rule: null, actualUrl: page.url() });
-      throw error;
+      if (!isTimeoutError(error)) throw error;
+      boundary = {
+        stage: "web-font", code: "font-load-timeout", message: "web fonts did not settle within the target deadline",
+        causeMessage: causeMessage(error), target: auditCase.name, device: auditCase.deviceName, rule: null, actualUrl: page.url(),
+      };
     }
-    if (boundary !== null && boundary !== "fonts-loading") return failedMeasurement(boundary);
+    if (boundary !== null && boundary !== "fonts-loading") {
+      return failedMeasurement(fonts.ok ? boundary : withRelatedFailure(boundary, fonts.failure));
+    }
     if (!fonts.ok) return failedMeasurement({ ...fonts.failure, target: auditCase.name, device: auditCase.deviceName, actualUrl: page.url() });
     if (boundary === null) break;
   }
@@ -115,9 +125,13 @@ export async function measureRule(
     outcome = await evaluate(page);
   } catch (error) {
     const failure = await checkBoundary(page, auditCase, fixedUrl, "after");
-    if (failure !== null) return failedMeasurement(failure);
+    if (failure !== null) return failedMeasurement({
+      ...failure,
+      relatedFailure: ruleScriptFailure(error),
+    });
     throw error;
   }
   const failure = await checkBoundary(page, auditCase, fixedUrl, "after");
-  return failure === null ? outcome : failedMeasurement(failure);
+  if (failure === null) return outcome;
+  return failedMeasurement(outcome.failure === null ? failure : withRelatedFailure(failure, outcome.failure));
 }

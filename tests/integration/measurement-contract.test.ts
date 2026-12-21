@@ -946,6 +946,7 @@ test.each(["wait", "boundary"] as const)("distinguishes a failed %s state check 
     });
     expect(outcome.failure?.code).toBe(mode === "wait" ? "font-load-failed" : "ready-lost");
     expect(outcome.failure?.measurement).toEqual({ phase: "before", reason: "state-check-failed" });
+    expect(outcome.failure?.causeMessage).toContain("font state unavailable");
   } finally {
     await opened.value.close();
   }
@@ -979,7 +980,10 @@ test.each(["timeout", "failed", "url", "ready"] as const)("pre-measurement held 
     expect(Date.now() - start).toBeLessThan(2500);
     expect(evaluated).toBe(false);
     expect(outcome.failure).toMatchObject({ code: { timeout: "font-load-timeout", failed: "font-load-failed", url: "url-mismatch", ready: "ready-lost" }[mode], target: "page", device: "desktop" });
-    if (mode === "failed") expect(outcome.failure?.measurement).toEqual({ phase: "before", reason: "font-error", failedFonts: [{ family: "held", weight: "normal" }] });
+    if (mode === "failed") {
+      expect(outcome.failure?.measurement).toEqual({ phase: "before", reason: "font-error" });
+      expect(outcome.failure?.failedFonts).toEqual([{ family: "held", weight: "normal" }]);
+    }
     if (mode === "ready") expect(outcome.failure?.measurement).toEqual({ phase: "before", reason: "dom-not-ready" });
     if (mode === "timeout" || mode === "failed") expect(outcome.failure?.stage).toBe("web-font");
     expect(outcome.facts).toEqual({ elementsInspected: 0, violations: [] });
@@ -1009,6 +1013,7 @@ test.each(["url", "ready"] as const)("start boundary retains font failure priori
     });
     expect(evaluated).toBe(false);
     expect(outcome.failure?.code).toBe(mode === "url" ? "url-mismatch" : "font-load-failed");
+    expect(outcome.failure?.failedFonts).toEqual([{ family: "broken", weight: "normal" }]);
   } finally {
     await opened.value.close();
   }
@@ -1126,7 +1131,10 @@ test.each(["held", "completed", "failed"] as const)("font loading during evaluat
     expect(Date.now() - start).toBeLessThan(2000);
     expect(outcome.failure?.code ?? null).toBe(mode === "held" ? "ready-lost" : mode === "failed" ? "font-load-failed" : null);
     if (mode === "held") expect(outcome.failure?.measurement).toEqual({ phase: "after", reason: "fonts-loading" });
-    if (mode === "failed") expect(outcome.failure?.measurement).toEqual({ phase: "after", reason: "font-error", failedFonts: [{ family: "during", weight: "700" }] });
+    if (mode === "failed") {
+      expect(outcome.failure?.measurement).toEqual({ phase: "after", reason: "font-error" });
+      expect(outcome.failure?.failedFonts).toEqual([{ family: "during", weight: "700" }]);
+    }
     if (mode === "completed") expect(outcome.facts.violations).toHaveLength(1);
     else expect(outcome.facts).toEqual({ elementsInspected: 0, violations: [] });
     release();
@@ -1333,6 +1341,7 @@ test("an evaluator error does not conceal a failing final boundary", async () =>
     });
     expect(outcome.failure?.code).toBe("ready-lost");
     expect(outcome.facts.elementsInspected).toBe(0);
+    expect(outcome.failure?.relatedFailure?.causeMessage).toBe("evaluation failed");
   } finally {
     await opened.value.close();
   }

@@ -5,7 +5,7 @@ import type { Browser, BrowserContext, BrowserContextOptions, Frame, Page } from
 import { chromium, firefox, webkit } from "playwright";
 import type { BrowserEngine } from "../contracts/config";
 import type { EffectiveAuditCase, ReadyState, Viewport } from "../contracts/config";
-import { boundaryFailure, boundarySuccess, type BoundaryResult, type Failure } from "../contracts/failure";
+import { boundaryFailure, boundarySuccess, causeMessage, withRelatedFailure, type BoundaryResult, type Failure } from "../contracts/failure";
 import { allowedArrival, observeMainFrameNavigation, sameUrl } from "./measurement";
 import {
   createDeadline,
@@ -380,10 +380,10 @@ export async function navigateToTarget(
     return boundarySuccess({ responseUrl: response.url(), committedUrl });
   } catch (error) {
     if (isAbortError(error)) return boundaryFailure(interruptFailure());
-    if (isTimeoutError(error)) {
-      return boundaryFailure(navFailure("navigation-timeout", "navigation did not complete within the target deadline"));
-    }
-    return boundaryFailure(navFailure("navigation-network", "navigation failed at the network layer"));
+    const failure = isTimeoutError(error)
+      ? navFailure("navigation-timeout", "navigation did not complete within the target deadline")
+      : navFailure("navigation-network", "navigation failed at the network layer");
+    return boundaryFailure({ ...failure, causeMessage: causeMessage(error) });
   } finally {
     page.off("framenavigated", onNavigation);
   }
@@ -498,7 +498,8 @@ async function acquireScope(
       ? { ...reason, actualUrl: arrived }
       : { ...navFailure(sameUrl(movedUrl, arrived) ? "navigation-during-measurement" : "url-mismatch", "page navigated during acquisition"), actualUrl: movedUrl };
     await closeTargetQuiet(page, context);
-    return boundaryFailure(stampIdentity(request.name, request.deviceName, failure));
+    const result = movedUrl !== null && reason.stage !== "navigation" ? withRelatedFailure(failure, reason) : failure;
+    return boundaryFailure(stampIdentity(request.name, request.deviceName, result));
   };
   const failOnNavigation = (): Promise<BoundaryResult<BrowserTargetScope>> =>
     failAfterArrival(navFailure("navigation-during-measurement", "page navigated during acquisition"));
