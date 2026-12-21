@@ -1,5 +1,16 @@
 # Changelog
 
+## [2.0.0](https://github.com/wh3at/vlint/compare/v1.2.0...v2.0.0) (2026-12-21)
+
+
+### ⚠ BREAKING CHANGES
+
+* Read `failure.failedFonts` instead of `failure.measurement.failedFonts` in JSON and full reports.
+
+### Bug Fixes
+
+* preserve browser errors and move failedFonts to the failure root ([#96](https://github.com/wh3at/vlint/issues/96)) ([d4fac47](https://github.com/wh3at/vlint/commit/d4fac47bede96d9ca4833d07254973d355fb2457))
+
 ## [1.2.0](https://github.com/wh3at/vlint/compare/v1.1.2...v1.2.0) (2026-12-20)
 
 
