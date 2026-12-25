@@ -100,38 +100,46 @@ export async function measureRule(
   signal?: AbortSignal,
 ): Promise<RuleEvaluationOutcome> {
   const deadline = createDeadline(auditCase.timeoutMs);
+  let retry = false;
   while (true) {
     const fonts = await waitForFonts(page, deadline, signal, "before");
     if (!fonts.ok && fonts.failure.code === "signal-interrupt") return failedMeasurement(fonts.failure);
-    let boundary: Failure | "fonts-loading" | null;
     try {
-      boundary = await raceDeadline(deadline, signal, () => checkBoundary(page, auditCase, fixedUrl, "before"));
+      const boundary = await raceDeadline(deadline, signal, () => checkBoundary(page, auditCase, fixedUrl, "before"));
+      if (boundary !== null && boundary !== "fonts-loading") {
+        return failedMeasurement(fonts.ok ? boundary : withRelatedFailure(boundary, fonts.failure));
+      }
+      if (!fonts.ok) return failedMeasurement({ ...fonts.failure, target: auditCase.name, device: auditCase.deviceName, actualUrl: page.url() });
+      if (boundary === "fonts-loading") continue;
+      const outcome = retry ? await raceDeadline(deadline, signal, evaluateOnce) : await evaluateOnce();
+      if (outcome !== "fonts-loading") return outcome;
+      retry = true;
     } catch (error) {
       if (isAbortError(error)) return failedMeasurement(interruptFailure());
-      if (!isTimeoutError(error)) throw error;
-      boundary = {
+      if (!isTimeoutError(error) || deadline.remainingMs() > 0) throw error;
+      const timeout: Failure = {
         stage: "web-font", code: "font-load-timeout", message: "web fonts did not settle within the target deadline",
         causeMessage: causeMessage(error), target: auditCase.name, device: auditCase.deviceName, rule: null, actualUrl: page.url(),
       };
+      return failedMeasurement(fonts.ok ? timeout : withRelatedFailure(timeout, fonts.failure));
     }
-    if (boundary !== null && boundary !== "fonts-loading") {
-      return failedMeasurement(fonts.ok ? boundary : withRelatedFailure(boundary, fonts.failure));
-    }
-    if (!fonts.ok) return failedMeasurement({ ...fonts.failure, target: auditCase.name, device: auditCase.deviceName, actualUrl: page.url() });
-    if (boundary === null) break;
   }
-  let outcome: RuleEvaluationOutcome;
-  try {
-    outcome = await evaluate(page);
-  } catch (error) {
+
+  async function evaluateOnce(): Promise<RuleEvaluationOutcome | "fonts-loading"> {
+    let outcome: RuleEvaluationOutcome;
+    try {
+      outcome = await evaluate(page);
+    } catch (error) {
+      const failure = await checkBoundary(page, auditCase, fixedUrl, "after");
+      if (failure !== null) return failedMeasurement({
+        ...failure,
+        relatedFailure: ruleScriptFailure(error),
+      });
+      throw error;
+    }
     const failure = await checkBoundary(page, auditCase, fixedUrl, "after");
-    if (failure !== null) return failedMeasurement({
-      ...failure,
-      relatedFailure: ruleScriptFailure(error),
-    });
-    throw error;
+    if (failure === null) return outcome;
+    if (outcome.failure === null && failure.measurement?.reason === "fonts-loading") return "fonts-loading";
+    return failedMeasurement(outcome.failure === null ? failure : withRelatedFailure(failure, outcome.failure));
   }
-  const failure = await checkBoundary(page, auditCase, fixedUrl, "after");
-  if (failure === null) return outcome;
-  return failedMeasurement(outcome.failure === null ? failure : withRelatedFailure(failure, outcome.failure));
 }

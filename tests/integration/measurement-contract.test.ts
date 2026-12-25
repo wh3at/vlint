@@ -1107,8 +1107,46 @@ test("font loads discovered at the start boundary share the original rule deadli
   }
 });
 
-test.each(["held", "completed", "failed"] as const)("font loading during evaluation is judged immediately at the end: %s", async (mode) => {
-  const audit = auditCase(`${pages.url}/text-mutation.html`);
+test.each(["i", "W"])("only the settled overflow result survives a late font load for %s", async (letter) => {
+  const audit = auditCase(`${pages.url}/text-mutation.html`, { ready: "#ready" });
+  const opened = await browser.acquireCase(audit);
+  if (!opened.ok) throw new Error(opened.failure.code);
+  const page = opened.value.page;
+  const font = await holdFont(page, "swap.ttf");
+  try {
+    await page.setViewportSize({ width: 1470, height: 600 });
+    await page.addStyleTag({ content: `
+      @font-face { font-family: swapTest; src: url(/swap.ttf); font-display: swap; unicode-range: U+0069,U+0057 }
+      body { margin: 0 }
+      #ready { display: inline-block; white-space: nowrap; font: 40px swapTest, sans-serif }
+    ` });
+    const results: boolean[] = [];
+    const measured = Promise.withResolvers<void>();
+    const pending = measureRule(page, audit, audit.url, async (current) => {
+      if (!results.length) {
+        await current.locator("#ready").evaluate((element, text) => { element.textContent = text; }, letter.repeat(letter === "i" ? 70 : 50));
+        await font.requested;
+      }
+      const result = await evaluatePageHorizontalOverflow(current, rule, audit.name);
+      results.push(result.facts.violations.length > 0);
+      measured.resolve();
+      return result;
+    });
+    await measured.promise;
+    await Bun.sleep(100);
+    font.release();
+    const outcome = await pending;
+    expect(outcome.failure).toBeNull();
+    expect(results).toEqual([letter === "W", letter === "i"]);
+    expect(outcome.facts).toEqual((await evaluatePageHorizontalOverflow(page, rule, audit.name)).facts);
+  } finally {
+    font.release();
+    await opened.value.close();
+  }
+});
+
+test.each(["held", "completed", "failed"] as const)("font loading during evaluation respects the rule deadline: %s", async (mode) => {
+  const audit = { ...auditCase(`${pages.url}/text-mutation.html`), timeoutMs: 1200 };
   const opened = await browser.acquireCase(audit);
   if (!opened.ok) throw new Error(opened.failure.code);
   const { requested, release } = await holdFont(opened.value.page, "during.ttf", mode === "failed");
@@ -1125,21 +1163,21 @@ test.each(["held", "completed", "failed"] as const)("font loading during evaluat
       if (mode !== "held") {
         release();
         await page.waitForFunction(() => document.fonts.status === "loaded");
+      } else {
+        await Bun.sleep(700);
       }
       return { facts: { elementsInspected: 1, violations: [{ type: "local", locator: "body", geometry: { x: 0, y: 0, width: 1, height: 1 }, message: "test", details: null }] }, failure: null };
     });
-    expect(Date.now() - start).toBeLessThan(2000);
-    expect(outcome.failure?.code ?? null).toBe(mode === "held" ? "ready-lost" : mode === "failed" ? "font-load-failed" : null);
-    if (mode === "held") expect(outcome.failure?.measurement).toEqual({ phase: "after", reason: "fonts-loading" });
+    const elapsed = Date.now() - start;
+    expect(elapsed).toBeLessThan(1750);
+    if (mode === "held") expect(elapsed).toBeGreaterThanOrEqual(audit.timeoutMs);
+    expect(outcome.failure?.code ?? null).toBe(mode === "held" ? "font-load-timeout" : mode === "failed" ? "font-load-failed" : null);
     if (mode === "failed") {
       expect(outcome.failure?.measurement).toEqual({ phase: "after", reason: "font-error" });
       expect(outcome.failure?.failedFonts).toEqual([{ family: "during", weight: "700" }]);
     }
     if (mode === "completed") expect(outcome.facts.violations).toHaveLength(1);
     else expect(outcome.facts).toEqual({ elementsInspected: 0, violations: [] });
-    release();
-    await page.waitForFunction(() => document.fonts.status === "loaded");
-    if (mode === "held") expect(outcome.facts).toEqual({ elementsInspected: 0, violations: [] });
   } finally {
     release();
     await opened.value.close();
@@ -1283,7 +1321,7 @@ test.each(["transient", "start", "finish"] as const)("selector-free font readine
       return { facts: { elementsInspected: 1, violations: [] }, failure: null };
     });
     expect(evaluated).toBe(phase !== "start");
-    expect(outcome.failure?.code ?? null).toBe(phase === "transient" ? null : phase === "start" ? "font-load-timeout" : "ready-lost");
+    expect(outcome.failure?.code ?? null).toBe(phase === "transient" ? null : "font-load-timeout");
     expect(outcome.facts.elementsInspected).toBe(phase === "transient" ? 1 : 0);
   } finally {
     await opened.value.close();
@@ -1449,7 +1487,7 @@ test.each(["hidden", "visible", "attached"] as const)("%s readiness samples the 
 });
 
 test.each(["url", "fonts"] as const)("boundary checks sample %s after ready selector evaluation", async (change) => {
-  const audit = auditCase(`${pages.url}/text-mutation.html`, { ready: "boundarysample=#ready" });
+  const audit = { ...auditCase(`${pages.url}/text-mutation.html`, { ready: "boundarysample=#ready" }), timeoutMs: 700 };
   const opened = await browser.acquireCase(audit);
   if (!opened.ok) throw new Error(opened.failure.code);
   try {
@@ -1458,7 +1496,7 @@ test.each(["url", "fonts"] as const)("boundary checks sample %s after ready sele
       await page.evaluate((change) => { (globalThis as any).boundaryChange = change; }, change);
       return { facts: { elementsInspected: 1, violations: [] }, failure: null };
     });
-    expect(outcome.failure?.code).toBe(change === "url" ? "url-mismatch" : "ready-lost");
+    expect(outcome.failure?.code).toBe(change === "url" ? "url-mismatch" : "font-load-timeout");
     expect(outcome.facts.elementsInspected).toBe(0);
   } finally {
     await opened.value.close();
