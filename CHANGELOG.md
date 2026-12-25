@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.0.1](https://github.com/wh3at/vlint/compare/v2.0.0...v2.0.1) (2026-12-25)
+
+
+### Bug Fixes
+
+* ルール測定中に追加フォントの読み込みが始まったら完了後に再測定する ([#99](https://github.com/wh3at/vlint/issues/99)) ([72aa880](https://github.com/wh3at/vlint/commit/72aa8808c5a1c4447a6bfa78bb38a4b35ab1e8e8))
+
 ## [2.0.0](https://github.com/wh3at/vlint/compare/v1.2.0...v2.0.0) (2026-12-21)
 
 
